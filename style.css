@@ -1,16 +1,16 @@
 @import url('https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap');
 
 :root {
-    --bg-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    --card-bg: #ffffff;
+    --bg-gradient: linear-gradient(-45deg, #ee7752, #e73c7e, #23a6d5, #23d5ab);
+    --card-bg: rgba(255, 255, 255, 0.85);
     --primary: #007bff;
     --primary-dark: #0056b3;
     --text: #1f2937;
     --muted: #6b7280;
-    --border: #e2e8f0;
-    --soft-bg: #f8fafc;
-    --radius: 16px;
-    --shadow: 0 12px 40px rgba(31, 41, 55, 0.25);
+    --border: rgba(255, 255, 255, 0.3);
+    --soft-bg: rgba(255, 255, 255, 0.6);
+    --radius: 20px;
+    --shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
 }
 
 * {
@@ -26,12 +26,21 @@ body {
 
 body {
     font-family: 'Rubik', 'Segoe UI', Roboto, Arial, sans-serif;
-    background: var(--bg-gradient) fixed;
+    background: var(--bg-gradient);
+    background-size: 400% 400%;
+    animation: gradientMove 18s ease infinite;
     color: var(--text);
     display: flex;
     align-items: center;
     justify-content: center;
+    min-height: 100vh;
     padding: 24px;
+}
+
+@keyframes gradientMove {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
 }
 
 .page {
@@ -39,6 +48,9 @@ body {
     width: 100%;
     max-width: 780px;
     background: var(--card-bg);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--border);
     border-radius: var(--radius);
     box-shadow: var(--shadow);
     padding: 44px 48px;
@@ -99,6 +111,43 @@ input[type="text"]:focus {
     background: #ffffff;
 }
 
+.input-with-clear {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+}
+
+.input-with-clear input[type="text"] {
+    padding-right: 38px;
+}
+
+.clear-btn {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    font-size: 20px;
+    line-height: 1;
+    color: var(--muted);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.clear-btn:hover {
+    color: var(--primary-dark);
+    border-color: var(--primary-dark);
+    background: #eaf2ff;
+}
+
 .themes {
     display: flex;
     flex-wrap: wrap;
@@ -128,6 +177,8 @@ input[type="text"]:focus {
     cursor: pointer;
     user-select: none;
     transition: all 0.2s ease;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
 }
 
 .btn-check-label:hover {
@@ -156,7 +207,8 @@ button {
     border: none;
     border-radius: 10px;
     cursor: pointer;
-    transition: background 0.2s ease, transform 0.1s ease;
+    transition: background 0.2s ease, transform 0.1s ease, box-shadow 0.2s ease;
+    box-shadow: 0 4px 12px rgba(0, 123, 255, 0.3);
 }
 
 button:hover {
