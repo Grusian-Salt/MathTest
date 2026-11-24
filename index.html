@@ -27,16 +27,20 @@
             </div>
             <div class="themes">
                 <div class="checkbox-button-container">
-                    <input type="radio" id="Algebra" name="theme" class="btn-check-input theme-checkbox" value="algebra" checked>
-                    <label for="Algebra" class="btn-check-label">Алгебра</label>
+                    <input type="radio" id="BasicMath" name="theme" class="btn-check-input theme-radio" value="basic_math" checked>
+                    <label for="BasicMath" class="btn-check-label">Базовая математика</label>
                 </div>
                 <div class="checkbox-button-container">
-                    <input type="radio" id="Geometry" name="theme" class="btn-check-input theme-checkbox" value="geometry">
-                    <label for="Geometry" class="btn-check-label">Геометрия</label>
+                    <input type="radio" id="IntermediateMath" name="theme" class="btn-check-input theme-radio" value="intermediate_math">
+                    <label for="IntermediateMath" class="btn-check-label">Средняя математика</label>
                 </div>
                 <div class="checkbox-button-container">
-                    <input type="radio" id="Trigonometry" name="theme" class="btn-check-input theme-checkbox" value="trigonometry">
-                    <label for="Trigonometry" class="btn-check-label">Тригонометрия</label>
+                    <input type="radio" id="AdvancedMath" name="theme" class="btn-check-input theme-radio" value="advanced_math">
+                    <label for="AdvancedMath" class="btn-check-label">Задачи повышенной сложности</label>
+                </div>
+                <div class="checkbox-button-container">
+                    <input type="radio" id="LogicTasks" name="theme" class="btn-check-input theme-radio" value="logic_tasks">
+                    <label for="LogicTasks" class="btn-check-label">Логические задачи</label>
                 </div>
             </div>
             <button type="button" id="start-button">Начать тест</button>
@@ -64,5 +68,9 @@
     </div>
 
 </body>
-
+    <div id="anti-cheat-overlay" class="anti-cheat-overlay">
+        <h2>⚠️ Предупреждение</h2>
+        <p>Переключение вкладок во время прохождения теста запрещено!</p>
+        <p style="margin-top: 10px; font-size: 14px; opacity: 0.8;">Вернитесь на эту страницу для продолжения.</p>
+    </div>
 </html>

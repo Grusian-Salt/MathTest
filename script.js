@@ -1,29 +1,43 @@
-// Конфигурация Supabase (берется из config.js / .env)
+// ============================================================================
+// ЗАЩИТА И ИНИЦИАЛИЗАЦИЯ
+// ============================================================================
+
 let SUPABASE_URL = '';
 let SUPABASE_ANON_KEY = '';
 let supabaseClient = null;
 
-if (window.APP_CONFIG) {
-  SUPABASE_URL = window.APP_CONFIG.SUPABASE_URL;
-  SUPABASE_ANON_KEY = window.APP_CONFIG.SUPABASE_ANON_KEY;
+async function initSupabase() {
+  if (window.APP_CONFIG) {
+    SUPABASE_URL = window.APP_CONFIG.SUPABASE_URL || '';
+    SUPABASE_ANON_KEY = window.APP_CONFIG.SUPABASE_ANON_KEY || '';
+  }
+
+  if (SUPABASE_URL.endsWith('/rest/v1')) {
+    SUPABASE_URL = SUPABASE_URL.replace(/\/rest\/v1$/, '');
+  }
+
+  if (window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY && !SUPABASE_URL.includes('ВАШ')) {
+    try {
+      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      console.log('✅ Supabase клиент инициализирован');
+    } catch (err) {
+      console.error('❌ Ошибка инициализации Supabase:', err.message);
+    }
+  } else {
+    console.warn('⚠️ Supabase не настроен. Проверьте config.js.');
+  }
 }
 
-if (window.supabase && SUPABASE_URL && !SUPABASE_URL.includes('ВАШ')) {
-  supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-}
-
-const QUESTIONS_SHEET_ID = ''; // ID Google Таблицы с вопросами (резерв)
-const QUESTIONS_SHEET_NAME = 'Вопросы';
 const ANSWER_LETTERS = ['а', 'б', 'в', 'г', 'д', 'е'];
 
 let allQuestions = null;
 let quizQuestions = [];
 let currentQuestionIndex = 0;
-let userScore = 0;
 let userName = '';
 let userGroup = '';
-let selectedCategory = 'all';
-let userAnswers = []; // выбранные ответы пользователя (текст вариантов)
+let selectedCategories = [];
+let userAnswers = []; // массивы выбранных индексов ответов по каждому вопросу
+let correctAnswersMap = new Map(); // question_id -> [correct_indices] (только для fallback)
 
 function showPage(pageId) {
   document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
@@ -31,133 +45,97 @@ function showPage(pageId) {
 }
 
 async function loadQuestions() {
-  console.log('Загрузка вопросов...');
+  console.log('🔄 Начало загрузки вопросов...');
 
-  // Если Supabase настроен, пробуем загрузить из него
   if (supabaseClient) {
     try {
       await loadQuestionsFromSupabase();
-      const total = (allQuestions?.algebra?.length || 0) + (allQuestions?.geometry?.length || 0) + (allQuestions?.trigonometry?.length || 0);
+      const total = Object.values(allQuestions || {}).reduce((sum, cat) => sum + cat.length, 0);
+      console.log('📥 Загружено вопросов из Supabase:', total);
       if (total > 0) {
-        console.log('Вопросы загружены из Supabase:', total);
         return;
       }
-      console.warn('Supabase вернул 0 вопросов, пробуем questions.json...');
     } catch (err) {
-      console.warn('Ошибка загрузки из Supabase:', err.message, 'пробуем questions.json...');
+      console.warn('⚠️ Загрузка из Supabase не удалась:', err.message);
     }
   }
 
-  // Резерв: questions.json
   try {
     const response = await fetch('questions.json');
     if (!response.ok) throw new Error('HTTP ' + response.status);
     allQuestions = await response.json();
-    console.log('Вопросы загружены из questions.json');
-  } catch (err) {
-    console.error('Не удалось загрузить вопросы:', err.message);
-    alert('Не удалось загрузить вопросы.\n\nВозможные причины:\n1. Откройте страницу через локальный сервер (python3 -m http.server 8000), а не напрямую через file://\n2. Если используете Supabase — проверьте, что таблицы созданы и в них есть вопросы\n3. Проверьте консоль браузера (F12) на ошибки');
-    throw err;
-  }
+    console.log('📥 Загружено вопросов из questions.json');
 
-  // correctAnswers из отдельного поля (без привязки к объектам вопросов)
-  window.correctAnswersByQuestion = new Map();
-  if (allQuestions.correctAnswers) {
-    for (const category of Object.keys(allQuestions.correctAnswers)) {
-      const questions = allQuestions[category] || [];
-      const indices = allQuestions.correctAnswers[category] || [];
-      indices.forEach((idx, i) => {
-        if (questions[i]) {
-          window.correctAnswersByQuestion.set(questions[i].question, questions[i].answers[idx]);
-        }
-      });
+    // Загружаем правильные ответы из questions.json в отдельную Map
+    if (allQuestions.correctAnswers) {
+      for (const cat of Object.keys(allQuestions.correctAnswers)) {
+        const catQuestions = allQuestions[cat] || [];
+        const catAnswers = allQuestions.correctAnswers[cat] || [];
+        catQuestions.forEach((q, i) => {
+          if (catAnswers[i]) {
+            correctAnswersMap.set(q.question, catAnswers[i]);
+          }
+        });
+      }
     }
+  } catch (err) {
+    console.error('❌ Не удалось загрузить вопросы:', err.message);
+    alert('Не удалось загрузить вопросы. Проверьте подключение к интернету и настройки Supabase.');
+    throw err;
   }
 }
 
 async function loadQuestionsFromSupabase() {
-  if (!supabaseClient) throw new Error('Supabase не настроен');
+  if (!supabaseClient) throw new Error('Supabase клиент не инициализирован');
 
-  console.log('Запрос вопросов из Supabase...');
+  console.log('🔄 Запрос вопросов из Supabase...');
 
   const { data, error } = await supabaseClient
     .from('test_questions')
-    .select('id, category, question_text, answers, image_url')
+    .select('id, category, question_text, answers, image_url, is_multi')
     .order('id');
 
   if (error) throw error;
 
-  console.log('Получено вопросов из Supabase:', data?.length || 0);
+  console.log('📥 Получено строк из test_questions:', data?.length || 0);
 
-  const byCategory = { algebra: [], geometry: [], trigonometry: [] };
+  const byCategory = {
+    basic_math: [],
+    intermediate_math: [],
+    advanced_math: [],
+    logic_tasks: []
+  };
 
   data.forEach(q => {
-    const cat = byCategory[q.category] || byCategory.algebra;
+    const cat = byCategory[q.category] || byCategory.basic_math;
     cat.push({
       id: q.id,
       question: q.question_text,
       answers: q.answers || [],
-      Image: q.image_url || ''
+      Image: q.image_url || '',
+      isMulti: q.is_multi || false
     });
   });
 
   allQuestions = byCategory;
+  console.log('📊 Вопросы по категориям:', Object.entries(byCategory).map(([k, v]) => `${k}: ${v.length}`).join(', '));
 }
 
-function getQuestionsSheetCsvUrl() {
-  return 'https://docs.google.com/spreadsheets/d/' + QUESTIONS_SHEET_ID +
-    '/gviz/tq?tqx=out:csv&sheet=' + encodeURIComponent(QUESTIONS_SHEET_NAME);
-}
-
-async function loadQuestionsFromSheet() {
-  if (!QUESTIONS_SHEET_ID) {
-    throw new Error('QUESTIONS_SHEET_ID не указан в script.js.');
-  }
-
-  try {
-    const response = await fetch(getQuestionsSheetCsvUrl());
-    if (!response.ok) throw new Error('HTTP ' + response.status);
-    const rows = parseCSV(await response.text());
-
-    const byCategory = { algebra: [], geometry: [], trigonometry: [] };
-
-    for (let i = 1; i < rows.length; i++) {
-      const r = rows[i];
-      if (r.length < 7 || r.every(cell => cell.trim() === '')) continue;
-
-      const category = r[0].trim().toLowerCase();
-      const questionText = r[1].trim();
-      const answers = [r[2], r[3], r[4], r[5]].map(a => a.trim()).filter(a => a !== '');
-      const imageUrl = r[7] ? r[7].trim() : '';
-
-      const cat = byCategory[category] || byCategory.algebra;
-      cat.push({
-        question: questionText,
-        answers: answers,
-        Image: imageUrl
-      });
-    }
-
-    allQuestions = byCategory;
-  } catch (error) {
-    throw error;
-  }
-}
-
-function getAllQuestions() {
-  return [...allQuestions.algebra, ...allQuestions.geometry, ...allQuestions.trigonometry];
+function getSelectedCategoriesFromUI() {
+  const checkboxes = document.querySelectorAll('.theme-radio:checked');
+  return Array.from(checkboxes).map(cb => cb.value);
 }
 
 function getSelectedQuestions() {
   if (!allQuestions) return [];
-
-  const selectedRadio = document.querySelector('input[name="theme"]:checked');
-  selectedCategory = selectedRadio ? selectedRadio.value : 'algebra';
+  const selected = getSelectedCategoriesFromUI();
+  const categoriesToUse = selected.length > 0 ? selected : ['basic_math'];
 
   const result = [];
-  if (selectedCategory === 'algebra') result.push(...allQuestions.algebra);
-  if (selectedCategory === 'geometry') result.push(...allQuestions.geometry);
-  if (selectedCategory === 'trigonometry') result.push(...allQuestions.trigonometry);
+  if (categoriesToUse.includes('basic_math') && allQuestions.basic_math) result.push(...allQuestions.basic_math);
+  if (categoriesToUse.includes('intermediate_math') && allQuestions.intermediate_math) result.push(...allQuestions.intermediate_math);
+  if (categoriesToUse.includes('advanced_math') && allQuestions.advanced_math) result.push(...allQuestions.advanced_math);
+  if (categoriesToUse.includes('logic_tasks') && allQuestions.logic_tasks) result.push(...allQuestions.logic_tasks);
   return result;
 }
 
@@ -175,20 +153,39 @@ function startTest() {
     return;
   }
 
-  const selectedRadio = document.querySelector('input[name="theme"]:checked');
-  selectedCategory = selectedRadio ? selectedRadio.value : 'algebra';
+  selectedCategories = getSelectedCategoriesFromUI();
+  if (selectedCategories.length === 0) {
+    alert('Выберите хотя бы одну тему.');
+    return;
+  }
 
   quizQuestions = getSelectedQuestions();
+  if (quizQuestions.length === 0) {
+    alert('Нет доступных вопросов по выбранным темам.');
+    return;
+  }
+
+  // Рандомизируем порядок вопросов
+  quizQuestions = shuffleArray([...quizQuestions]);
+
   currentQuestionIndex = 0;
-  userScore = 0;
-  userAnswers = new Array(quizQuestions.length).fill(null);
+  userAnswers = new Array(quizQuestions.length).fill(null).map(() => []);
 
   showPage('test');
   renderQuestion();
 }
 
+function shuffleArray(array) {
+  for (let i = array.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [array[i], array[j]] = [array[j], array[i]];
+  }
+  return array;
+}
+
 function renderQuestion() {
   const question = quizQuestions[currentQuestionIndex];
+  const isMulti = question.isMulti;
 
   document.getElementById('question-number').textContent =
     'Вопрос ' + (currentQuestionIndex + 1) + ' из ' + quizQuestions.length;
@@ -206,25 +203,29 @@ function renderQuestion() {
   const container = document.getElementById('answers-container');
   container.innerHTML = '';
 
-  question.answers.forEach((answer, index) => {
+  const savedSelections = userAnswers[currentQuestionIndex] || [];
+
+  const answersWithIndices = question.answers.map((answer, index) => ({ answer, index }));
+  const shuffledAnswers = shuffleArray([...answersWithIndices]);
+
+  shuffledAnswers.forEach(({ answer, index }, newIndex) => {
     const wrapper = document.createElement('div');
     wrapper.className = 'checkbox-button-container';
 
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.className = 'btn-check-input answer-input';
-    input.value = answer;
+    input.value = index;
     input.id = 'answer-' + Math.random().toString(36).slice(2);
 
-    // Восстанавливаем выбор, если вопрос уже был пройден
-    if (userAnswers[currentQuestionIndex] === answer) {
+    if (savedSelections.includes(index)) {
       input.checked = true;
     }
 
     const label = document.createElement('label');
     label.className = 'btn-check-label';
     label.htmlFor = input.id;
-    label.textContent = ANSWER_LETTERS[index] + ') ' + answer;
+    label.textContent = ANSWER_LETTERS[newIndex] + ') ' + answer;
 
     wrapper.appendChild(input);
     wrapper.appendChild(label);
@@ -233,11 +234,15 @@ function renderQuestion() {
 
   container.querySelectorAll('.answer-input').forEach(input => {
     input.addEventListener('change', () => {
-      if (input.checked) {
+      const idx = parseInt(input.value, 10);
+      if (!isMulti && input.checked) {
         container.querySelectorAll('.answer-input').forEach(other => {
           if (other !== input) other.checked = false;
         });
       }
+
+      const checkedInputs = Array.from(container.querySelectorAll('.answer-input:checked'));
+      userAnswers[currentQuestionIndex] = checkedInputs.map(i => parseInt(i.value, 10));
     });
   });
 
@@ -247,14 +252,11 @@ function renderQuestion() {
 }
 
 function nextQuestion() {
-  const selected = document.querySelector('#answers-container .answer-input:checked');
-  if (!selected) {
-    alert('Выберите вариант ответа.');
+  const currentSelection = userAnswers[currentQuestionIndex] || [];
+  if (currentSelection.length === 0) {
+    alert('Выберите хотя бы один вариант ответа.');
     return;
   }
-
-  // Сохраняем выбранный ответ, но не проверяем правильность здесь
-  userAnswers[currentQuestionIndex] = selected.value;
 
   currentQuestionIndex++;
   if (currentQuestionIndex < quizQuestions.length) {
@@ -266,133 +268,74 @@ function nextQuestion() {
 
 async function finishTest() {
   const total = quizQuestions.length;
+  let score = 0;
+  let percent = 0;
 
-  // Получаем правильные ответы из Supabase только в конце теста
-  let correctByQuestion = new Map();
+  const submissions = quizQuestions.map((q, idx) => ({
+    question_id: q.id || idx,
+    selected_indices: userAnswers[idx] || []
+  }));
+
+  const categoryString = selectedCategories.join(', ');
+
+  console.log('🏁 Завершение теста. Отправка результатов...');
+  console.log('📤 Ответы пользователя:', userAnswers);
+
   if (supabaseClient) {
     try {
-      correctByQuestion = await loadCorrectAnswersFromSupabase();
+      const { data, error } = await supabaseClient.rpc('verify_test_submission', {
+        p_name: userName,
+        p_group: userGroup || '—',
+        p_category: categoryString,
+        p_submissions: submissions
+      });
+
+      if (error) throw error;
+
+      score = data.score;
+      percent = data.percent;
+      console.log('✅ Результат от Supabase:', data);
     } catch (err) {
-      console.error('Не удалось загрузить правильные ответы:', err);
+      console.error('❌ Ошибка проверки результатов через Supabase:', err.message);
+      score = fallbackLocalEvaluation();
+      percent = total > 0 ? Math.round((score / total) * 100) : 0;
+      console.log('🔄 Использован локальный расчёт:', score);
     }
   } else {
-    // Резерв: correctAnswers из questions.json
-    if (window.correctAnswersByQuestion) {
-      correctByQuestion = window.correctAnswersByQuestion;
-    }
+    score = fallbackLocalEvaluation();
+    percent = total > 0 ? Math.round((score / total) * 100) : 0;
+    console.log('🔄 Локальный расчёт (без Supabase):', score);
   }
-
-  // Подсчитываем результат
-  let score = 0;
-  userAnswers.forEach((userAns, idx) => {
-    if (!userAns) return;
-    const correct = correctByQuestion.get(quizQuestions[idx].question);
-    if (correct && userAns === correct) {
-      score++;
-    }
-  });
-
-  userScore = score;
-  const percent = total > 0 ? Math.round(score / total * 100) : 0;
 
   document.getElementById('result-text').textContent =
     'Ваш результат: ' + score + ' из ' + total + ' (' + percent + '%)';
 
-  await saveResultToSupabase({
-    name: userName,
-    group: userGroup || '—',
-    score: score,
-    total: total,
-    percent: percent,
-    category: selectedCategory
-  });
-
   showPage('results');
 }
 
-async function loadCorrectAnswersFromSupabase() {
-  if (!supabaseClient) return new Map();
+function fallbackLocalEvaluation() {
+  let score = 0;
 
-  const questionIds = quizQuestions.map(q => q.id);
-  if (questionIds.length === 0) return new Map();
+  quizQuestions.forEach((q, qIdx) => {
+    const userSelected = userAnswers[qIdx] || [];
+    const correctIndices = correctAnswersMap.get(q.question) || [];
 
-  const { data, error } = await supabaseClient
-    .from('test_answers')
-    .select('question_id, correct_option_index')
-    .in('question_id', questionIds);
+    console.log(`❓ Вопрос ${qIdx + 1}: "${q.question}"`);
+    console.log(`   ✅ Правильные индексы:`, correctIndices);
+    console.log(`   👤 Ответ пользователя:`, userSelected);
 
-  if (error) throw error;
+    const uSet = new Set(userSelected);
+    const cSet = new Set(correctIndices);
 
-  const map = new Map();
-  const idToQuestion = new Map(quizQuestions.map(q => [q.id, q]));
+    const isCorrect = uSet.size === cSet.size && [...uSet].every(x => cSet.has(x));
+    console.log(`   ${isCorrect ? '✅ ВЕРНО' : '❌ НЕВЕРНО'}`);
 
-  data.forEach(a => {
-    const question = idToQuestion.get(a.question_id);
-    if (question && question.answers[a.correct_option_index] !== undefined) {
-      map.set(question.question, question.answers[a.correct_option_index]);
+    if (isCorrect) {
+      score++;
     }
   });
 
-  return map;
-}
-
-async function saveResultToSupabase(entry) {
-  if (!supabaseClient) {
-    console.warn('Supabase не настроен. Укажите SUPABASE_URL и SUPABASE_ANON_KEY в config.js.');
-    return;
-  }
-  try {
-    const { error } = await supabaseClient.from('test_results').insert([{
-      name: entry.name,
-      group_name: entry.group,
-      score: entry.score,
-      total: entry.total,
-      percent: entry.percent,
-      category: entry.category
-    }]);
-    if (error) throw error;
-  } catch (error) {
-    console.error('Ошибка сохранения в Supabase:', error);
-  }
-}
-
-function parseCSV(text) {
-  const rows = [];
-  let row = [];
-  let field = '';
-  let inQuotes = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (inQuotes) {
-      if (ch === '"') {
-        if (text[i + 1] === '"') {
-          field += '"';
-          i++;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        field += ch;
-      }
-    } else if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === ',') {
-      row.push(field);
-      field = '';
-    } else if (ch === '\n') {
-      row.push(field);
-      rows.push(row);
-      row = [];
-      field = '';
-    } else if (ch !== '\r') {
-      field += ch;
-    }
-  }
-  if (field !== '' || row.length > 0) {
-    row.push(field);
-    rows.push(row);
-  }
-  return rows;
+  return score;
 }
 
 function init() {
@@ -407,9 +350,16 @@ function init() {
     document.getElementById('group-input').value = '';
   });
 
-  loadQuestions()
+  document.querySelectorAll('.theme-radio').forEach(cb => {
+    cb.addEventListener('change', updateQuestionCount);
+  });
+
+  initSupabase()
+    .then(() => loadQuestions())
     .then(updateQuestionCount)
-    .catch(() => alert('Не удалось загрузить вопросы. Откройте страницу через локальный сервер.'));
+    .catch(err => {
+      console.error('❌ Ошибка инициализации:', err);
+    });
 }
 
 document.addEventListener('DOMContentLoaded', init);

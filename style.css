@@ -323,9 +323,35 @@ button:active {
     background: #e8f0fe;
 }
 
-.leaderboard-table td:first-child {
+/* Защита от выделения и копирования во время теста */
+#test {
+    user-select: none;
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    -ms-user-select: none;
+}
+
+/* Маска защиты при потере фокуса (уходе на другую вкладку) */
+.anti-cheat-overlay {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background: rgba(15, 23, 42, 0.95);
+    backdrop-filter: blur(10px);
+    z-index: 9999;
+    color: #ffffff;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     text-align: center;
-    font-weight: 600;
+    padding: 24px;
+}
+
+.anti-cheat-overlay.active {
+    display: flex;
 }
 
 @media (max-width: 640px) {
