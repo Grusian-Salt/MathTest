@@ -354,6 +354,20 @@ button:active {
     display: flex;
 }
 
+/* Ошибки полей ввода */
+.field-error {
+    color: #dc3545;
+    font-size: 12px;
+    margin-top: 4px;
+    display: none;
+}
+
+.field-error.show {
+    display: block;
+}
+
+
+
 @media (max-width: 640px) {
     body {
         padding: 12px;

@@ -17,12 +17,14 @@
         <form id="registration-form">
             <span>Фамилия и имя</span>
             <div class="input-with-clear">
-                <input type="text" id="name-input" placeholder="Иванов Иван">
+                <input type="text" id="name-input" placeholder="Иванов Иван" maxlength="30">
+                <span id="name-error" class="field-error"></span>
                 <button type="button" class="clear-btn" id="clear-name">×</button>
             </div>
             <span>Группа</span>
             <div class="input-with-clear">
-                <input type="text" id="group-input" placeholder="12и">
+                <input type="text" id="group-input" placeholder="12и" maxlength="3">
+                <span id="group-error" class="field-error"></span>
                 <button type="button" class="clear-btn" id="clear-group">×</button>
             </div>
             <div class="themes">

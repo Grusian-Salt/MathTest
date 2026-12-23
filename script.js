@@ -1,7 +1,3 @@
-// ============================================================================
-// ЗАЩИТА И ИНИЦИАЛИЗАЦИЯ
-// ============================================================================
-
 let SUPABASE_URL = '';
 let SUPABASE_ANON_KEY = '';
 let supabaseClient = null;
@@ -36,8 +32,8 @@ let currentQuestionIndex = 0;
 let userName = '';
 let userGroup = '';
 let selectedCategories = [];
-let userAnswers = []; // массивы выбранных индексов ответов по каждому вопросу
-let correctAnswersMap = new Map(); // question_id -> [correct_indices] (только для fallback)
+let userAnswers = [];
+let correctAnswersMap = new Map(); 
 
 function showPage(pageId) {
   document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
@@ -66,7 +62,6 @@ async function loadQuestions() {
     allQuestions = await response.json();
     console.log('📥 Загружено вопросов из questions.json');
 
-    // Загружаем правильные ответы из questions.json в отдельную Map
     if (allQuestions.correctAnswers) {
       for (const cat of Object.keys(allQuestions.correctAnswers)) {
         const catQuestions = allQuestions[cat] || [];
@@ -144,14 +139,49 @@ function updateQuestionCount() {
   document.getElementById('question-count').textContent = 'Вопросов: ' + count;
 }
 
-function startTest() {
-  userName = document.getElementById('name-input').value.trim();
-  userGroup = document.getElementById('group-input').value.trim();
+function validateForm() {
+  const nameInput = document.getElementById('name-input');
+  const groupInput = document.getElementById('group-input');
+  const nameError = document.getElementById('name-error');
+  const groupError = document.getElementById('group-error');
 
+  let isValid = true;
+
+  userName = nameInput.value.trim();
   if (!userName) {
-    alert('Пожалуйста, введите фамилию и имя.');
-    return;
+    nameError.textContent = 'Введите фамилию и имя';
+    nameError.classList.add('show');
+    nameInput.focus();
+    isValid = false;
+  } else if (userName.length > 30) {
+    nameError.textContent = 'ФИО не должно превышать 30 символов';
+    nameError.classList.add('show');
+    nameInput.focus();
+    isValid = false;
+  } else {
+    nameError.classList.remove('show');
   }
+
+  userGroup = groupInput.value.trim();
+  if (!userGroup) {
+    groupError.textContent = 'Введите группу';
+    groupError.classList.add('show');
+    if (isValid) groupInput.focus();
+    isValid = false;
+  } else if (userGroup.length > 3) {
+    groupError.textContent = 'Группа не должна превышать 3 символа';
+    groupError.classList.add('show');
+    if (isValid) groupInput.focus();
+    isValid = false;
+  } else {
+    groupError.classList.remove('show');
+  }
+
+  return isValid;
+}
+
+function startTest() {
+  if (!validateForm()) return;
 
   selectedCategories = getSelectedCategoriesFromUI();
   if (selectedCategories.length === 0) {
@@ -165,7 +195,6 @@ function startTest() {
     return;
   }
 
-  // Рандомизируем порядок вопросов
   quizQuestions = shuffleArray([...quizQuestions]);
 
   currentQuestionIndex = 0;
@@ -280,7 +309,6 @@ async function finishTest() {
 
   console.log('🏁 Завершение теста. Отправка результатов...');
   console.log('📤 Ответы пользователя:', userAnswers);
-
   if (supabaseClient) {
     try {
       const { data, error } = await supabaseClient.rpc('verify_test_submission', {
@@ -345,13 +373,23 @@ function init() {
 
   document.getElementById('clear-name').addEventListener('click', () => {
     document.getElementById('name-input').value = '';
+    document.getElementById('name-error').classList.remove('show');
   });
   document.getElementById('clear-group').addEventListener('click', () => {
     document.getElementById('group-input').value = '';
+    document.getElementById('group-error').classList.remove('show');
   });
 
   document.querySelectorAll('.theme-radio').forEach(cb => {
     cb.addEventListener('change', updateQuestionCount);
+  });
+
+  // Сброс ошибок при вводе
+  document.getElementById('name-input').addEventListener('input', () => {
+    document.getElementById('name-error').classList.remove('show');
+  });
+  document.getElementById('group-input').addEventListener('input', () => {
+    document.getElementById('group-error').classList.remove('show');
   });
 
   initSupabase()
